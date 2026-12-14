@@ -10,10 +10,12 @@ import net.minecraft.util.Util;
 
 public final class MatrixFlightClient implements ClientModInitializer {
 
-    private static final String[] GLYPHS = {
-        "0", "1", "fish", "カ", "サ", "タ", "ナ", "ハ",
-        "マ", "ヤ", "ラ", "ワ", "ネ", "ホ", "ミ", "ヌ"
-    };
+    // Change this to 1, 2, 3, or 4 to switch styles.
+    private static final int STYLE = 1;
+
+    private static final int GREEN = 0xFF35FF70;
+    private static final int PURPLE = 0xFFB040FF;
+    private static final int DARK = 0x44001808;
 
     @Override
     public void onInitializeClient() {
@@ -25,12 +27,12 @@ public final class MatrixFlightClient implements ClientModInitializer {
 
     private static void renderOverlay(
         GuiGraphicsExtractor g,
-        net.minecraft.client.DeltaTracker deltaTracker
+        net.minecraft.client.DeltaTracker delta
     ) {
         Minecraft mc = Minecraft.getInstance();
 
-        if (mc.player == null || mc.level == null ||
-            !mc.player.isFallFlying()) {
+        if (mc.player == null || mc.level == null
+                || !mc.player.isFallFlying()) {
             return;
         }
 
@@ -38,151 +40,193 @@ public final class MatrixFlightClient implements ClientModInitializer {
         int h = g.guiHeight();
 
         long time = Util.getMillis();
-        float s = time / 1000.0f;
+        float seconds = time / 1000.0f;
 
-        float pulse = 0.85f + 0.15f * (float)Math.sin(s * 3.0);
+        g.fill(0, 0, w, h, DARK);
 
-        // Purple atmosphere
-        g.fill(0, 0, w, h, 0x300B001F);
-
-        // Optimized Matrix rain
-        int columns = Math.max(20, w / 32);
+        // Matrix-style background symbols.
+        int columns = Math.max(12, w / 32);
 
         for (int col = 0; col < columns; col++) {
             int x = col * w / columns;
             int seed = col * 7919 + 37;
+            int headY = (int)((time * 0.045 + seed * 17L)
+                    % (h + 120)) - 60;
 
-            int length = 13 + Math.floorMod(seed, 9);
-            float speed = 100 + Math.floorMod(seed * 13, 90);
+            for (int row = 0; row < 5; row++) {
+                int y = headY - row * 15;
 
-            int headY = (int)(
-                (time * speed / 1000.0 + seed * 17L) % (h + 300)
-            ) - 150;
+                if (y < 0 || y > h) continue;
 
-            for (int row = 0; row < length; row++) {
-                int y = headY - row * 12;
+                String symbol = GLYPHS[
+                    Math.floorMod(seed + row * 7
+                    + (int)(seconds * 3), GLYPHS.length)
+                ];
 
-                if (y < -15 || y > h + 15) continue;
-
-                int glyph = Math.floorMod(
-                    seed * (row + 3) + (int)(s * 9),
-                    GLYPHS.length
-                );
-
-                int alpha = Math.max(100, 255 - row * 12);
-
-                int rgb = row == 0 ? 0xD0FFE0 :
-                    (row % 3 == 0 ? 0xA040FF : 0x24FF78);
-
-                int color = (alpha << 24) | rgb;
-
-                g.text(mc.font, GLYPHS[glyph], x, y, color, true);
+                int alpha = Math.max(40, 180 - row * 30);
+                g.text(mc.font, symbol, x, y,
+                    (alpha << 24) | 0x0035FF70, true);
             }
         }
 
         int cx = w / 2;
-        int cy = h / 2;
-        int maxRadius = Math.max(w, h);
+        int horizon = h / 2;
 
-        // Hyperspace rays
-        for (int i = 0; i < 32; i++) {
-            double angle = Math.PI * 2 * i / 32.0 + s * 0.18;
-
-            float travel = (float)(
-                (time * (0.35 + (i % 6) * 0.06) + i * 91L) % 650L
-            );
-
-            float inner = 18 + travel * 0.25f;
-            float outer = Math.min(maxRadius, inner + 45 + travel * 0.35f);
-
-            int x1 = cx + (int)(Math.cos(angle) * inner);
-            int y1 = cy + (int)(Math.sin(angle) * inner);
-            int x2 = cx + (int)(Math.cos(angle) * outer);
-            int y2 = cy + (int)(Math.sin(angle) * outer);
-
-            int color = i % 2 == 0 ? 0xAA9B20FF : 0x886000FF;
-
-            drawLine(g, x1, y1, x2, y2, color);
+        // Four different visual styles.
+        switch (STYLE) {
+            case 1 -> drawWireframe(g, cx, horizon, seconds);
+            case 2 -> drawGrid(g, w, h, cx, horizon, GREEN);
+            case 3 -> drawScanner(g, w, h, cx, horizon, seconds);
+            case 4 -> drawWarning(g, w, h, cx, horizon, seconds);
+            default -> drawWireframe(g, cx, horizon, seconds);
         }
 
-        // Wormhole rings
-        for (int ring = 0; ring < 5; ring++) {
-            float wobble = (float)Math.sin(s * 2.0 + ring) * 7;
-            int radius = 30 + ring * 32 + (int)wobble;
+        g.text(mc.font, "MATRIX FLIGHT // HYPERSPACE",
+            8, 8, GREEN, true);
+    }
 
-            int color = ring % 2 == 0
-                ? (int)(0xAA * pulse) << 24 | 0xB52CFF
-                : (int)(0x99 * pulse) << 24 | 0x6410FF;
+    // STYLE 1: Floating wireframe shapes.
+    private static void drawWireframe(
+        GuiGraphicsExtractor g, int cx, int cy, float t
+    ) {
+        int pulse = (int)(Math.sin(t * 2) * 12);
 
-            drawRing(g, cx, cy, radius, color, 64);
+        for (int i = 0; i < 5; i++) {
+            int size = 35 + i * 24 + pulse;
+            int offset = i * 13;
+
+            drawBox(g,
+                cx - size, cy - size,
+                cx + size, cy + size,
+                offset, i % 2 == 0 ? PURPLE : GREEN);
+        }
+    }
+
+    // STYLE 2: A perspective 3D grid.
+    private static void drawGrid(
+        GuiGraphicsExtractor g, int w, int h,
+        int cx, int cy, int color
+    ) {
+        for (int i = -12; i <= 12; i++) {
+            int bottomX = cx + i * (w / 12);
+
+            drawLine(g, cx, cy, bottomX, h, color);
         }
 
-        // Spiral arms
-        for (int arm = 0; arm < 4; arm++) {
-            for (int i = 0; i < 30; i++) {
-                float distance = 12 + i * 8.0f;
+        for (int i = 1; i <= 18; i++) {
+            float p = i / 18.0f;
+            int y = cy + (int)((h - cy) * p * p);
 
-                double angle =
-                    arm * Math.PI / 2.0
-                    + i * 0.16
-                    - s * 1.5
-                    + distance * 0.012;
-
-                int x = cx + (int)(Math.cos(angle) * distance);
-                int y = cy + (int)(Math.sin(angle) * distance);
-
-                g.fill(x - 2, y - 2, x + 3, y + 3, 0xCCB040FF);
-            }
+            drawLine(g, 0, y, w, y, color);
         }
 
-        // Portal core
-        int core = 12 + (int)(4 * pulse);
+        drawLine(g, 0, cy, w, cy, PURPLE);
+    }
 
-        drawRing(g, cx, cy, core, 0xFFFFB8FF, 48);
-        drawRing(g, cx, cy, core + 9, 0xCCB040FF, 48);
-        drawRing(g, cx, cy, core + 18, 0x886020FF, 48);
+    // STYLE 3: Grid with a moving scanner.
+    private static void drawScanner(
+        GuiGraphicsExtractor g, int w, int h,
+        int cx, int cy, float t
+    ) {
+        drawGrid(g, w, h, cx, cy, GREEN);
 
-        g.fill(cx - 3, cy - 3, cx + 4, cy + 4, 0xFFFFFFFF);
+        int scanY = cy + (int)(
+            (0.5 + 0.5 * Math.sin(t * 2)) * (h - cy)
+        );
 
-        // Status label
-        g.text(mc.font, "MATRIX FLIGHT // WORMHOLE ACTIVE",
-            8, 8, 0xFFD080FF, true);
+        g.fill(0, scanY - 2, w, scanY + 2, 0x773BFF83);
+        drawLine(g, 0, scanY, w, scanY, PURPLE);
+
+        g.text(Minecraft.getInstance().font,
+            "SCANNING", 12, scanY - 16, GREEN, true);
+    }
+
+    // STYLE 4: Warning-style grid.
+    private static void drawWarning(
+        GuiGraphicsExtractor g, int w, int h,
+        int cx, int cy, float t
+    ) {
+        drawGrid(g, w, h, cx, cy, PURPLE);
+
+        int pulse = (int)(Math.sin(t * 5) * 20);
+        int color = 0xFFFF0000 | (Math.max(0, 100 + pulse) << 24);
+
+        int margin = 30;
+
+        // Screen corner brackets.
+        int length = 45;
+
+        drawLine(g, margin, margin, margin + length, margin, color);
+        drawLine(g, margin, margin, margin, margin + length, color);
+
+        drawLine(g, w - margin, margin,
+            w - margin - length, margin, color);
+        drawLine(g, w - margin, margin,
+            w - margin, margin + length, color);
+
+        drawLine(g, margin, h - margin,
+            margin + length, h - margin, color);
+        drawLine(g, margin, h - margin,
+            margin, h - margin - length, color);
+
+        drawLine(g, w - margin, h - margin,
+            w - margin - length, h - margin, color);
+        drawLine(g, w - margin, h - margin,
+            w - margin, h - margin - length, color);
+
+        g.text(Minecraft.getInstance().font,
+            "WARNING // FLIGHT SCAN",
+            12, h - 24, 0xFFFF5555, true);
+    }
+
+    // Draws a simple perspective box.
+    private static void drawBox(
+        GuiGraphicsExtractor g,
+        int x1, int y1, int x2, int y2,
+        int offset, int color
+    ) {
+        drawLine(g, x1, y1, x2, y1, color);
+        drawLine(g, x2, y1, x2, y2, color);
+        drawLine(g, x2, y2, x1, y2, color);
+        drawLine(g, x1, y2, x1, y1, color);
+
+        drawLine(g, x1 + offset, y1 - offset,
+            x2 + offset, y1 - offset, color);
+        drawLine(g, x2 + offset, y1 - offset,
+            x2 + offset, y2 - offset, color);
+        drawLine(g, x2 + offset, y2 - offset,
+            x1 + offset, y2 - offset, color);
+        drawLine(g, x1 + offset, y2 - offset,
+            x1 + offset, y1 - offset, color);
+
+        drawLine(g, x1, y1, x1 + offset, y1 - offset, color);
+        drawLine(g, x2, y1, x2 + offset, y1 - offset, color);
+        drawLine(g, x2, y2, x2 + offset, y2 - offset, color);
+        drawLine(g, x1, y2, x1 + offset, y2 - offset, color);
     }
 
     private static void drawLine(
         GuiGraphicsExtractor g,
-        int x1, int y1, int x2, int y2,
-        int color
+        int x1, int y1, int x2, int y2, int color
     ) {
         int steps = Math.max(
-            Math.abs(x2 - x1),
-            Math.abs(y2 - y1)
+            Math.abs(x2 - x1), Math.abs(y2 - y1)
         );
 
-        if (steps <= 0) return;
+        if (steps == 0) return;
 
-        for (int i = 0; i <= steps; i += 12) {
-            float t = i / (float)steps;
+        for (int i = 0; i <= steps; i += 3) {
+            float p = i / (float)steps;
 
-            int x = x1 + Math.round((x2 - x1) * t);
-            int y = y1 + Math.round((y2 - y1) * t);
+            int x = x1 + Math.round((x2 - x1) * p);
+            int y = y1 + Math.round((y2 - y1) * p);
 
-            g.fill(x, y, x + 3, y + 3, color);
+            g.fill(x, y, x + 2, y + 2, color);
         }
     }
 
-    private static void drawRing(
-        GuiGraphicsExtractor g,
-        int cx, int cy, int radius,
-        int color, int segments
-    ) {
-        for (int i = 0; i < segments; i++) {
-            double angle = Math.PI * 2 * i / segments;
-
-            int x = cx + (int)(Math.cos(angle) * radius);
-            int y = cy + (int)(Math.sin(angle) * radius);
-
-            g.fill(x - 1, y - 1, x + 2, y + 2, color);
-        }
-    }
+    private static final String[] GLYPHS = {
+        "0", "1", "ア", "カ", "サ", "タ", "ナ", "ハ",
+        "マ", "ヤ", "ラ", "fish", "ネ", "ホ", "ミ", "ヌ"
+    };
 }
