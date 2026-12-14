@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "matrix_flight",
+  "version": "${version}",
+  "name": "Matrix Flight",
+  "description": "A client-side Matrix / hyperspace visual effect while gliding with an Elytra.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.emmett.matrixflight.MatrixFlightClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": ">=0.166.2"
+  }
+}
