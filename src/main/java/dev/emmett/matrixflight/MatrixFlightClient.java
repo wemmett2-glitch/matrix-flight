@@ -10,12 +10,9 @@ import net.minecraft.util.Util;
 
 public final class MatrixFlightClient implements ClientModInitializer {
 
-    // Change this to 1, 2, 3, or 4 to switch styles.
-    private static final int STYLE = 1;
-
+    private static final int PURPLE = 0xFFB43CFF;
     private static final int GREEN = 0xFF35FF70;
-    private static final int PURPLE = 0xFFB040FF;
-    private static final int DARK = 0x44001808;
+    private static final int DARK = 0x33000810;
 
     @Override
     public void onInitializeClient() {
@@ -38,195 +35,170 @@ public final class MatrixFlightClient implements ClientModInitializer {
 
         int w = g.guiWidth();
         int h = g.guiHeight();
-
-        long time = Util.getMillis();
-        float seconds = time / 1000.0f;
+        int cx = w / 2;
+        int horizon = (int)(h * 0.54);
+        float time = Util.getMillis() / 1000.0f;
 
         g.fill(0, 0, w, h, DARK);
 
-        // Matrix-style background symbols.
-        int columns = Math.max(12, w / 32);
+        drawMatrixRain(g, mc, w, h, time);
+        drawPerspectiveGrid(g, w, h, cx, horizon);
+        drawWireframeCubes(g, w, h, time);
+
+        g.text(mc.font, "MATRIX FLIGHT // HYPERSPACE",
+            12, 10, GREEN, true);
+    }
+
+    // Purple-to-green Matrix rain.
+    private static void drawMatrixRain(
+        GuiGraphicsExtractor g, Minecraft mc,
+        int w, int h, float time
+    ) {
+        int columns = Math.max(12, w / 35);
 
         for (int col = 0; col < columns; col++) {
             int x = col * w / columns;
             int seed = col * 7919 + 37;
-            int headY = (int)((time * 0.045 + seed * 17L)
-                    % (h + 120)) - 60;
+            int headY = (int)((time * 65 + seed * 17L) % (h + 120)) - 60;
 
-            for (int row = 0; row < 5; row++) {
-                int y = headY - row * 15;
+            int color = gradient(x, w);
 
+            for (int row = 0; row < 6; row++) {
+                int y = headY - row * 16;
                 if (y < 0 || y > h) continue;
 
-                String symbol = GLYPHS[
-                    Math.floorMod(seed + row * 7
-                    + (int)(seconds * 3), GLYPHS.length)
-                ];
+                String symbol = GLYPHS[Math.floorMod(
+                    seed + row * 7 + (int)(time * 3),
+                    GLYPHS.length
+                )];
 
-                int alpha = Math.max(40, 180 - row * 30);
                 g.text(mc.font, symbol, x, y,
-                    (alpha << 24) | 0x0035FF70, true);
+                    row == 0 ? color : fade(color, 0.75f - row * 0.1f),
+                    true);
             }
         }
-
-        int cx = w / 2;
-        int horizon = h / 2;
-
-        // Four different visual styles.
-        switch (STYLE) {
-            case 1 -> drawWireframe(g, cx, horizon, seconds);
-            case 2 -> drawGrid(g, w, h, cx, horizon, GREEN);
-            case 3 -> drawScanner(g, w, h, cx, horizon, seconds);
-            case 4 -> drawWarning(g, w, h, cx, horizon, seconds);
-            default -> drawWireframe(g, cx, horizon, seconds);
-        }
-
-        g.text(mc.font, "MATRIX FLIGHT // HYPERSPACE",
-            8, 8, GREEN, true);
     }
 
-    // STYLE 1: Floating wireframe shapes.
-    private static void drawWireframe(
-        GuiGraphicsExtractor g, int cx, int cy, float t
-    ) {
-        int pulse = (int)(Math.sin(t * 2) * 12);
-
-        for (int i = 0; i < 5; i++) {
-            int size = 35 + i * 24 + pulse;
-            int offset = i * 13;
-
-            drawBox(g,
-                cx - size, cy - size,
-                cx + size, cy + size,
-                offset, i % 2 == 0 ? PURPLE : GREEN);
-        }
-    }
-
-    // STYLE 2: A perspective 3D grid.
-    private static void drawGrid(
+    // Perspective grid extending toward the horizon.
+    private static void drawPerspectiveGrid(
         GuiGraphicsExtractor g, int w, int h,
-        int cx, int cy, int color
+        int cx, int horizon
     ) {
         for (int i = -12; i <= 12; i++) {
             int bottomX = cx + i * (w / 12);
-
-            drawLine(g, cx, cy, bottomX, h, color);
+            gradientLine(g, cx, horizon, bottomX, h, w);
         }
 
-        for (int i = 1; i <= 18; i++) {
-            float p = i / 18.0f;
-            int y = cy + (int)((h - cy) * p * p);
-
-            drawLine(g, 0, y, w, y, color);
+        for (int i = 1; i <= 20; i++) {
+            float p = i / 20.0f;
+            int y = horizon + (int)((h - horizon) * p * p);
+            gradientLine(g, 0, y, w, y, w);
         }
 
-        drawLine(g, 0, cy, w, cy, PURPLE);
+        gradientLine(g, 0, horizon, w, horizon, w);
     }
 
-    // STYLE 3: Grid with a moving scanner.
-    private static void drawScanner(
-        GuiGraphicsExtractor g, int w, int h,
-        int cx, int cy, float t
+    // Floating wireframe cubes around the grid.
+    private static void drawWireframeCubes(
+        GuiGraphicsExtractor g, int w, int h, float time
     ) {
-        drawGrid(g, w, h, cx, cy, GREEN);
+        int[][] cubes = {
+            {w / 40, h / 2, 95, 105, 24},
+            {w / 7, h / 2 + 35, 65, 65, 18},
+            {w / 3, h / 2 - 35, 52, 65, 15},
+            {w * 3 / 4, h / 2 - 50, 75, 80, 20},
+            {w * 9 / 10, h / 2 - 5, 100, 115, 25},
+            {w * 3 / 5, h / 2 + 20, 38, 45, 12}
+        };
 
-        int scanY = cy + (int)(
-            (0.5 + 0.5 * Math.sin(t * 2)) * (h - cy)
-        );
+        for (int i = 0; i < cubes.length; i++) {
+            int[] c = cubes[i];
 
-        g.fill(0, scanY - 2, w, scanY + 2, 0x773BFF83);
-        drawLine(g, 0, scanY, w, scanY, PURPLE);
+            int pulse = (int)(Math.sin(time * 1.5f + i) * 5);
+            int size = c[2] + pulse;
+            int height = c[3] + pulse;
+            int depth = c[4];
 
-        g.text(Minecraft.getInstance().font,
-            "SCANNING", 12, scanY - 16, GREEN, true);
+            drawCube(g,
+                c[0], c[1],
+                size, height, depth, w);
+        }
     }
 
-    // STYLE 4: Warning-style grid.
-    private static void drawWarning(
-        GuiGraphicsExtractor g, int w, int h,
-        int cx, int cy, float t
+    private static void drawCube(
+        GuiGraphicsExtractor g,
+        int x, int y, int width, int height,
+        int depth, int screenWidth
     ) {
-        drawGrid(g, w, h, cx, cy, PURPLE);
+        int x2 = x + width;
+        int y2 = y + height;
+        int bx = x + depth;
+        int by = y - depth;
 
-        int pulse = (int)(Math.sin(t * 5) * 20);
-        int color = 0xFFFF0000 | (Math.max(0, 100 + pulse) << 24);
+        gradientLine(g, x, y, x2, y, screenWidth);
+        gradientLine(g, x2, y, x2, y2, screenWidth);
+        gradientLine(g, x2, y2, x, y2, screenWidth);
+        gradientLine(g, x, y2, x, y, screenWidth);
 
-        int margin = 30;
+        gradientLine(g, bx, by, bx + width, by, screenWidth);
+        gradientLine(g, bx + width, by,
+            bx + width, by + height, screenWidth);
+        gradientLine(g, bx + width, by + height,
+            bx, by + height, screenWidth);
+        gradientLine(g, bx, by + height, bx, by, screenWidth);
 
-        // Screen corner brackets.
-        int length = 45;
-
-        drawLine(g, margin, margin, margin + length, margin, color);
-        drawLine(g, margin, margin, margin, margin + length, color);
-
-        drawLine(g, w - margin, margin,
-            w - margin - length, margin, color);
-        drawLine(g, w - margin, margin,
-            w - margin, margin + length, color);
-
-        drawLine(g, margin, h - margin,
-            margin + length, h - margin, color);
-        drawLine(g, margin, h - margin,
-            margin, h - margin - length, color);
-
-        drawLine(g, w - margin, h - margin,
-            w - margin - length, h - margin, color);
-        drawLine(g, w - margin, h - margin,
-            w - margin, h - margin - length, color);
-
-        g.text(Minecraft.getInstance().font,
-            "WARNING // FLIGHT SCAN",
-            12, h - 24, 0xFFFF5555, true);
+        gradientLine(g, x, y, bx, by, screenWidth);
+        gradientLine(g, x2, y, bx + width, by, screenWidth);
+        gradientLine(g, x2, y2,
+            bx + width, by + height, screenWidth);
+        gradientLine(g, x, y2, bx, by + height, screenWidth);
     }
 
-    // Draws a simple perspective box.
-    private static void drawBox(
+    // Draws a line whose color changes along its length.
+    private static void gradientLine(
         GuiGraphicsExtractor g,
         int x1, int y1, int x2, int y2,
-        int offset, int color
-    ) {
-        drawLine(g, x1, y1, x2, y1, color);
-        drawLine(g, x2, y1, x2, y2, color);
-        drawLine(g, x2, y2, x1, y2, color);
-        drawLine(g, x1, y2, x1, y1, color);
-
-        drawLine(g, x1 + offset, y1 - offset,
-            x2 + offset, y1 - offset, color);
-        drawLine(g, x2 + offset, y1 - offset,
-            x2 + offset, y2 - offset, color);
-        drawLine(g, x2 + offset, y2 - offset,
-            x1 + offset, y2 - offset, color);
-        drawLine(g, x1 + offset, y2 - offset,
-            x1 + offset, y1 - offset, color);
-
-        drawLine(g, x1, y1, x1 + offset, y1 - offset, color);
-        drawLine(g, x2, y1, x2 + offset, y1 - offset, color);
-        drawLine(g, x2, y2, x2 + offset, y2 - offset, color);
-        drawLine(g, x1, y2, x1 + offset, y2 - offset, color);
-    }
-
-    private static void drawLine(
-        GuiGraphicsExtractor g,
-        int x1, int y1, int x2, int y2, int color
+        int screenWidth
     ) {
         int steps = Math.max(
             Math.abs(x2 - x1), Math.abs(y2 - y1)
         );
 
-        if (steps == 0) return;
+        if (steps == 0) {
+            g.fill(x1, y1, x1 + 2, y1 + 2,
+                gradient(x1, screenWidth));
+            return;
+        }
 
-        for (int i = 0; i <= steps; i += 3) {
+        for (int i = 0; i <= steps; i += 2) {
             float p = i / (float)steps;
-
             int x = x1 + Math.round((x2 - x1) * p);
             int y = y1 + Math.round((y2 - y1) * p);
 
-            g.fill(x, y, x + 2, y + 2, color);
+            g.fill(x, y, x + 2, y + 2,
+                gradient(x, screenWidth));
         }
     }
 
+    // Blends purple on the left into green on the right.
+    private static int gradient(int x, int width) {
+        float p = Math.max(0, Math.min(1, x / (float)width));
+
+        int r = (int)(0xB4 * (1 - p) + 0x35 * p);
+        int green = (int)(0x3C * (1 - p) + 0xFF * p);
+        int b = (int)(0xFF * (1 - p) + 0x70 * p);
+
+        return 0xFF000000 | (r << 16) | (green << 8) | b;
+    }
+
+    private static int fade(int color, float amount) {
+        int a = (int)(255 * Math.max(0, Math.min(1, amount)));
+        return (color & 0x00FFFFFF) | (a << 24);
+    }
+
     private static final String[] GLYPHS = {
-        "0", "1", "ア", "カ", "サ", "タ", "ナ", "ハ",
-        "マ", "ヤ", "ラ", "fish", "ネ", "ホ", "ミ", "ヌ"
+        "0", "1", "fish", "カ", "サ", "タ", "ナ", "ハ",
+        "マ", "ヤ", "ラ", "ワ", "ネ", "ホ", "ミ", "ヌ"
     };
 }
+
